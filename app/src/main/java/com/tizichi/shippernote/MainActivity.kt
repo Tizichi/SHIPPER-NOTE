@@ -130,8 +130,8 @@ class MainActivity:ComponentActivity(){
  else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=18.dp)){
   items(displayNotes,key={it.id}){n->
    var menu by remember(n.id){mutableStateOf(false)}
-   Row(Modifier.fillMaxWidth().pointerInput(n.id,notes){detectDragGesturesAfterLongPress(onDragStart={dragged=n.id;dragY=0f},onDrag={change,delta->
-    change.consume();dragY+=delta.y;val from=notes.indexOfFirst{it.id==n.id};val steps=(dragY/82f).roundToInt();val to=(from+steps).coerceIn(0,notes.lastIndex)
+   Row(Modifier.fillMaxWidth().pointerInput(n.id,displayNotes){detectDragGesturesAfterLongPress(onDragStart={dragged=n.id;dragY=0f},onDrag={change,delta->
+    change.consume();dragY+=delta.y;val from=displayNotes.indexOfFirst{it.id==n.id};val steps=(dragY/82f).roundToInt();val to=(from+steps).coerceIn(0,notes.lastIndex)
     if(to!=from){val reordered=displayNotes.toMutableList();val moved=reordered.removeAt(from);reordered.add(to,moved);displayNotes=reordered;dragY-=steps*82f}
    },onDragEnd={db.reorder(displayNotes);refresh();dragged=null;dragY=0f},onDragCancel={displayNotes=notes;dragged=null;dragY=0f})}.clip(RoundedCornerShape(14.dp)).background(if(dragged==n.id)Color(0xFF1C2A3C)else if(glass)SurfaceDark else Color(0xFF090909)).border(1.dp,Line,RoundedCornerShape(14.dp)).padding(13.dp),verticalAlignment=Alignment.CenterVertically){
     Text("⠿",color=Muted,fontSize=20.sp,modifier=Modifier.padding(end=10.dp))
