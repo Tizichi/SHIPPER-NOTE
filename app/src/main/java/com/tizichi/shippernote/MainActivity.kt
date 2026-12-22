@@ -46,7 +46,7 @@ private val White=Color(0xFFF5F7FF)
 private val Muted=Color(0xFF9BA7B8)
 private val Line=Color(0xFF303B4B)
 
-data class MotherNote(val id:String,val title:String,val position:Int)
+data class MotherNote(val id:String,val title:String,val position:Int,val childCount:Int=0)
 data class ChildNote(val id:String,val motherId:String,val title:String,val body:String,val position:Int)
 data class Board(val id:String,val title:String,val body:String)
 data class Customer(val id:String,val name:String,val phone:String,val address:String,val note:String,val extra:String)
@@ -75,7 +75,7 @@ private class AppDb(context:Context):SQLiteOpenHelper(context,"shipper_note.db",
    db.execSQL("DROP TABLE notes")
   }
  }
- fun mothers()=readableDatabase.rawQuery("SELECT id,title,position FROM mother_notes ORDER BY position",null).use{c->buildList{while(c.moveToNext())add(MotherNote(c.getString(0),c.getString(1),c.getInt(2)))}}
+ fun mothers()=readableDatabase.rawQuery("SELECT m.id,m.title,m.position,(SELECT COUNT(*) FROM child_notes c WHERE c.mother_id=m.id) FROM mother_notes m ORDER BY m.position",null).use{c->buildList{while(c.moveToNext())add(MotherNote(c.getString(0),c.getString(1),c.getInt(2),c.getInt(3)))}}
  fun saveMother(n:MotherNote){val v=ContentValues().apply{put("id",n.id);put("title",n.title);put("position",n.position)};writableDatabase.insertWithOnConflict("mother_notes",null,v,SQLiteDatabase.CONFLICT_REPLACE)}
  fun deleteMother(id:String){writableDatabase.delete("child_notes","mother_id=?",arrayOf(id));writableDatabase.delete("mother_notes","id=?",arrayOf(id))}
  fun reorderMothers(list:List<MotherNote>){writableDatabase.beginTransaction();try{list.forEachIndexed{i,n->saveMother(n.copy(position=i))};writableDatabase.setTransactionSuccessful()}finally{writableDatabase.endTransaction()}}
@@ -159,7 +159,7 @@ class MainActivity:ComponentActivity(){
     val count=db.children(m.id).size
     Panel(glass,Modifier.clickable{openMother(m)}){
      Row(verticalAlignment=Alignment.CenterVertically){
-      Column(Modifier.weight(1f)){Text(m.title,color=White,fontWeight=FontWeight.SemiBold);Text("$count ghi chú con",color=Muted,fontSize=12.sp)}
+      Column(Modifier.weight(1f)){Text(m.title,color=White,fontWeight=FontWeight.SemiBold);Text("${m.childCount} ghi chú con",color=Muted,fontSize=12.sp)}
       Text("›",color=Blue,fontSize=26.sp)
      }
     }
