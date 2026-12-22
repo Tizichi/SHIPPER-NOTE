@@ -44,22 +44,43 @@ private val White=Color(0xFFF5F7FF)
 private val Muted=Color(0xFF9BA7B8)
 private val Line=Color(0xFF303B4B)
 
-data class Note(val id:String,val title:String,val body:String,val position:Int)
+data class MotherNote(val id:String,val title:String,val position:Int)
+data class ChildNote(val id:String,val motherId:String,val title:String,val body:String,val position:Int)
 data class Board(val id:String,val title:String,val body:String)
 data class Customer(val id:String,val name:String,val phone:String,val address:String,val note:String,val extra:String)
 
-private class AppDb(context:Context):SQLiteOpenHelper(context,"shipper_note.db",null,1) {
+private class AppDb(context:Context):SQLiteOpenHelper(context,"shipper_note.db",null,2) {
  override fun onCreate(db:SQLiteDatabase) {
-  db.execSQL("CREATE TABLE notes(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,position INTEGER NOT NULL)")
+  db.execSQL("CREATE TABLE mother_notes(id TEXT PRIMARY KEY,title TEXT NOT NULL,position INTEGER NOT NULL)")
+  db.execSQL("CREATE TABLE child_notes(id TEXT PRIMARY KEY,mother_id TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,position INTEGER NOT NULL)")
   db.execSQL("CREATE TABLE boards(id TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL)")
   db.execSQL("CREATE TABLE customers(id TEXT PRIMARY KEY,name TEXT NOT NULL,phone TEXT,address TEXT,note TEXT,extra TEXT)")
   db.execSQL("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
  }
- override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {}
- fun notes()=readableDatabase.rawQuery("SELECT id,title,body,position FROM notes ORDER BY position",null).use{c->buildList{while(c.moveToNext())add(Note(c.getString(0),c.getString(1),c.getString(2),c.getInt(3)))}}
- fun saveNote(n:Note){val v=ContentValues().apply{put("id",n.id);put("title",n.title);put("body",n.body);put("position",n.position)};writableDatabase.insertWithOnConflict("notes",null,v,SQLiteDatabase.CONFLICT_REPLACE)}
- fun deleteNote(id:String){writableDatabase.delete("notes","id=?",arrayOf(id));notes().forEachIndexed{i,n->saveNote(n.copy(position=i))}}
- fun reorder(list:List<Note>){writableDatabase.beginTransaction();try{list.forEachIndexed{i,n->saveNote(n.copy(position=i))};writableDatabase.setTransactionSuccessful()}finally{writableDatabase.endTransaction()}}
+ override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
+  if(oldVersion<2){
+   db.execSQL("CREATE TABLE mother_notes(id TEXT PRIMARY KEY,title TEXT NOT NULL,position INTEGER NOT NULL)")
+   db.execSQL("CREATE TABLE child_notes(id TEXT PRIMARY KEY,mother_id TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,position INTEGER NOT NULL)")
+   db.rawQuery("SELECT id,title,body,position FROM notes ORDER BY position",null).use{c->
+    while(c.moveToNext()){
+     val id=c.getString(0);val title=c.getString(1);val body=c.getString(2);val pos=c.getInt(3)
+     val m=ContentValues().apply{put("id",id);put("title",title);put("position",pos)}
+     db.insert("mother_notes",null,m)
+     val child=ContentValues().apply{put("id",id+"-child-1");put("mother_id",id);put("title","Ghi chú 1");put("body",body);put("position",0)}
+     db.insert("child_notes",null,child)
+    }
+   }
+   db.execSQL("DROP TABLE notes")
+  }
+ }
+ fun mothers()=readableDatabase.rawQuery("SELECT id,title,position FROM mother_notes ORDER BY position",null).use{c->buildList{while(c.moveToNext())add(MotherNote(c.getString(0),c.getString(1),c.getInt(2)))}}
+ fun saveMother(n:MotherNote){val v=ContentValues().apply{put("id",n.id);put("title",n.title);put("position",n.position)};writableDatabase.insertWithOnConflict("mother_notes",null,v,SQLiteDatabase.CONFLICT_REPLACE)}
+ fun deleteMother(id:String){writableDatabase.delete("child_notes","mother_id=?",arrayOf(id));writableDatabase.delete("mother_notes","id=?",arrayOf(id))}
+ fun reorderMothers(list:List<MotherNote>){writableDatabase.beginTransaction();try{list.forEachIndexed{i,n->saveMother(n.copy(position=i))};writableDatabase.setTransactionSuccessful()}finally{writableDatabase.endTransaction()}}
+ fun children(motherId:String)=readableDatabase.rawQuery("SELECT id,mother_id,title,body,position FROM child_notes WHERE mother_id=? ORDER BY position",arrayOf(motherId)).use{c->buildList{while(c.moveToNext())add(ChildNote(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getInt(4)))}}
+ fun saveChild(n:ChildNote){val v=ContentValues().apply{put("id",n.id);put("mother_id",n.motherId);put("title",n.title);put("body",n.body);put("position",n.position)};writableDatabase.insertWithOnConflict("child_notes",null,v,SQLiteDatabase.CONFLICT_REPLACE)}
+ fun deleteChild(id:String){writableDatabase.delete("child_notes","id=?",arrayOf(id))}
+
  fun boards()=readableDatabase.rawQuery("SELECT id,title,body FROM boards ORDER BY rowid DESC",null).use{c->buildList{while(c.moveToNext())add(Board(c.getString(0),c.getString(1),c.getString(2)))}}
  fun saveBoard(b:Board){val v=ContentValues().apply{put("id",b.id);put("title",b.title);put("body",b.body)};writableDatabase.insertWithOnConflict("boards",null,v,SQLiteDatabase.CONFLICT_REPLACE)}
  fun deleteBoard(id:String){writableDatabase.delete("boards","id=?",arrayOf(id))}
@@ -82,16 +103,16 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun App(db:AppDb){
  var tab by remember{mutableIntStateOf(0)}
- var notes by remember{mutableStateOf(db.notes())}
+ var mothers by remember{mutableStateOf(db.mothers())}
  var boards by remember{mutableStateOf(db.boards())}
  var customers by remember{mutableStateOf(db.customers())}
  var frosted by remember{mutableStateOf(db.setting("frosted","true")=="true")}
- val refreshNotes={notes=db.notes()};val refreshBoards={boards=db.boards()};val refreshCustomers={customers=db.customers()}
+ val refreshMothers={mothers=db.mothers()};val refreshBoards={boards=db.boards()};val refreshCustomers={customers=db.customers()}
  MaterialTheme(colorScheme=darkColorScheme(background=Black,surface=SurfaceDark,primary=Blue,onBackground=White,onSurface=White)){
   Scaffold(containerColor=Black,bottomBar={NavigationBar(containerColor=Color(0xFF090D13)){listOf("Ghi chú","Tiến độ","Thông tin","Cài đặt").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Text(listOf("✎","▤","⌕","⚙")[i],fontSize=19.sp)},label={Text(s,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(selectedIconColor=Blue,selectedTextColor=Blue,indicatorColor=Color(0xFF20334B),unselectedIconColor=Muted,unselectedTextColor=Muted))}}}){
    Column(Modifier.fillMaxSize().background(Black).padding(it).padding(horizontal=18.dp).padding(top=18.dp)){
     Text("SHIPPER NOTE",color=Blue,fontSize=12.sp,fontWeight=FontWeight.Bold,letterSpacing=2.sp);Spacer(Modifier.height(10.dp))
-    when(tab){0->NotesPage(db,notes,refreshNotes,frosted);1->ProgressPage(db,boards,refreshBoards,frosted);2->CustomersPage(db,customers,refreshCustomers,frosted);else->SettingsPage(frosted){frosted=it;db.setSetting("frosted",it.toString())}}
+    when(tab){0->NotesPage(db,mothers,refreshMothers,frosted);1->ProgressPage(db,boards,refreshBoards,frosted);2->CustomersPage(db,customers,refreshCustomers,frosted);else->SettingsPage(frosted){frosted=it;db.setSetting("frosted",it.toString())}}
    }
   }
  }
@@ -103,45 +124,74 @@ class MainActivity:ComponentActivity(){
 }
 @Composable private fun Primary(text:String,onClick:()->Unit,modifier:Modifier=Modifier){Button(onClick,modifier,colors=ButtonDefaults.buttonColors(containerColor=Blue,contentColor=Color.Black),shape=RoundedCornerShape(12.dp)){Text(text,fontWeight=FontWeight.SemiBold)}}
 
-@Composable private fun NotesPage(db:AppDb,notes:List<Note>,refresh:()->Unit,glass:Boolean){
- var editId by remember{mutableStateOf<String?>(null)};var creating by remember{mutableStateOf(false)}
- var title by remember{mutableStateOf("")};var body by remember{mutableStateOf("")}
- var dragged by remember{mutableStateOf<String?>(null)};var dragY by remember{mutableFloatStateOf(0f)}
- var displayNotes by remember(notes){mutableStateOf(notes)}
- val keyboard=LocalSoftwareKeyboardController.current;val focus=LocalFocusManager.current
- val titleFocus=remember{FocusRequester()}
- LaunchedEffect(creating){if(creating){titleFocus.requestFocus();keyboard?.show()}}
- Heading("Ghi chú","Các trang ghi chú độc lập")
- if(editId!=null||creating){
-  Panel(glass){
-   Text(if(creating)"Tạo trang mới" else "Chỉnh sửa ghi chú",color=Blue,fontWeight=FontWeight.Bold)
-   Spacer(Modifier.height(8.dp))
-   OutlinedTextField(title,{title=it},Modifier.fillMaxWidth().focusRequester(titleFocus),label={Text("Tên trang")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)}))
-   Spacer(Modifier.height(8.dp))
-   OutlinedTextField(body,{body=it},Modifier.fillMaxWidth().heightIn(min=190.dp),label={Text("Nội dung")},placeholder={Text("Viết ghi chú tại đây...")},minLines=6)
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-    Primary("Lưu",{if(title.isNotBlank()){val old=notes.firstOrNull{n->n.id==editId};db.saveNote(Note(editId?:UUID.randomUUID().toString(),title.trim(),body,old?.position?:notes.size));refresh();editId=null;creating=false;title="";body="";keyboard?.hide();focus.clearFocus()}},Modifier.weight(1f))
-    OutlinedButton({editId=null;creating=false;title="";body="";keyboard?.hide()},Modifier.weight(1f)){Text("Hủy")}
+@Composable private fun NotesPage(db:AppDb,mothers:List<MotherNote>,refresh:()->Unit,glass:Boolean){
+ var motherId by remember{mutableStateOf<String?>(null)}
+ var selectedChildId by remember{mutableStateOf<String?>(null)}
+ var children by remember(motherId){mutableStateOf(if(motherId==null) emptyList() else db.children(motherId!!))}
+ var creatingMother by remember{mutableStateOf(false)}
+ var motherTitle by remember{mutableStateOf("")}
+ var childTitle by remember{mutableStateOf("")}
+ var childBody by remember{mutableStateOf("")}
+ val keyboard=LocalSoftwareKeyboardController.current
+ val focus=LocalFocusManager.current
+ val currentMother=mothers.firstOrNull{it.id==motherId}
+ fun reloadChildren(){if(motherId!=null)children=db.children(motherId!!)}
+ fun openMother(m:MotherNote){motherId=m.id;children=db.children(m.id);selectedChildId=children.firstOrNull()?.id;val c=children.firstOrNull();childTitle=c?.title.orEmpty();childBody=c?.body.orEmpty()}
+ fun saveCurrentChild(){val id=selectedChildId?:return;if(childTitle.isNotBlank()&&motherId!=null){val old=children.firstOrNull{it.id==id};db.saveChild(ChildNote(id,motherId!!,childTitle.trim(),childBody,old?.position?:0));reloadChildren()}}
+ if(motherId==null){
+  Heading("Ghi chú","Mỗi ghi chú mẹ chứa nhiều ghi chú con")
+  if(creatingMother){
+   Panel(glass){
+    Text("Tạo ghi chú mẹ",color=Blue,fontWeight=FontWeight.Bold)
+    OutlinedTextField(motherTitle,{motherTitle=it},Modifier.fillMaxWidth(),label={Text("Tên ghi chú mẹ")},singleLine=true)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     Primary("Tạo",{if(motherTitle.isNotBlank()){val id=UUID.randomUUID().toString();db.saveMother(MotherNote(id,motherTitle.trim(),mothers.size));db.saveChild(ChildNote(UUID.randomUUID().toString(),id,"Ghi chú 1","",0));refresh();motherId=id;children=db.children(id);selectedChildId=children.firstOrNull()?.id;childTitle=children.firstOrNull()?.title.orEmpty();childBody="";creatingMother=false;motherTitle=""}},Modifier.weight(1f))
+     OutlinedButton({creatingMother=false;motherTitle=""},Modifier.weight(1f)){Text("Hủy")}
+    }
    }
+   Spacer(Modifier.height(10.dp))
+  }else Primary("+ Tạo ghi chú mẹ",{creatingMother=true;motherTitle=""},Modifier.fillMaxWidth())
+  Spacer(Modifier.height(12.dp))
+  LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=18.dp)){
+   items(mothers,key={it.id}){m->
+    val count=db.children(m.id).size
+    Panel(glass,Modifier.clickable{openMother(m)}){
+     Row(verticalAlignment=Alignment.CenterVertically){
+      Column(Modifier.weight(1f)){Text(m.title,color=White,fontWeight=FontWeight.SemiBold);Text("$count ghi chú con",color=Muted,fontSize=12.sp)}
+      Text("›",color=Blue,fontSize=26.sp)
+     }
+    }
+   }
+  }
+ }else{
+  Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()){
+   Text("‹ Ghi chú mẹ",color=Blue,modifier=Modifier.clickable{saveCurrentChild();motherId=null;selectedChildId=null;refresh()}.padding(end=12.dp))
+   Column(Modifier.weight(1f)){Text(currentMother?.title?: "Ghi chú mẹ",color=White,fontWeight=FontWeight.Bold,fontSize=19.sp);Text("Chọn nhanh ghi chú con bên dưới",color=Muted,fontSize=11.sp)}
   }
   Spacer(Modifier.height(12.dp))
- }else{Primary("+ Tạo ghi chú mới",{creating=true;editId=null;title="";body=""},Modifier.fillMaxWidth());Spacer(Modifier.height(12.dp))}
- if(notes.isEmpty()&&!creating)Panel(glass){Text("Chưa có ghi chú nào",color=White);Text("Tạo trang đầu tiên để bắt đầu.",color=Muted,fontSize=13.sp)}
- else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=18.dp)){
-  items(displayNotes,key={it.id}){n->
-   var menu by remember(n.id){mutableStateOf(false)}
-   Row(Modifier.fillMaxWidth().pointerInput(n.id,displayNotes){detectDragGesturesAfterLongPress(onDragStart={dragged=n.id;dragY=0f},onDrag={change,delta->
-    change.consume();dragY+=delta.y;val from=displayNotes.indexOfFirst{it.id==n.id};val steps=(dragY/82f).roundToInt();val to=(from+steps).coerceIn(0,notes.lastIndex)
-    if(to!=from){val reordered=displayNotes.toMutableList();val moved=reordered.removeAt(from);reordered.add(to,moved);displayNotes=reordered;dragY-=steps*82f}
-   },onDragEnd={db.reorder(displayNotes);refresh();dragged=null;dragY=0f},onDragCancel={displayNotes=notes;dragged=null;dragY=0f})}.clip(RoundedCornerShape(14.dp)).background(if(dragged==n.id)Color(0xFF1C2A3C)else if(glass)SurfaceDark else Color(0xFF090909)).border(1.dp,Line,RoundedCornerShape(14.dp)).padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-    Text("⠿",color=Muted,fontSize=20.sp,modifier=Modifier.padding(end=10.dp))
-    Column(Modifier.weight(1f).clickable{editId=n.id;creating=false;title=n.title;body=n.body}){Text(n.title,color=White,fontWeight=FontWeight.SemiBold);Text(n.body.ifBlank{"Chưa có nội dung"},color=Muted,fontSize=12.sp,maxLines=1)}
-    Box{Text("⋮",color=White,fontSize=22.sp,modifier=Modifier.clickable{menu=true}.padding(horizontal=8.dp));DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Sửa")},onClick={menu=false;editId=n.id;creating=false;title=n.title;body=n.body});DropdownMenuItem(text={Text("Xóa")},onClick={menu=false;db.deleteNote(n.id);refresh()})}}
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+   children.forEach{c->
+    FilterChip(selected=selectedChildId==c.id,onClick={saveCurrentChild();selectedChildId=c.id;childTitle=c.title;childBody=c.body},label={Text(c.title,maxLines=1)})
    }
+   AssistChip(onClick={val id=UUID.randomUUID().toString();val title="Ghi chú ${children.size+1}";db.saveChild(ChildNote(id,motherId!!,title,"",children.size));reloadChildren();selectedChildId=id;childTitle=title;childBody=""},label={Text("+ Thêm")})
   }
+  Spacer(Modifier.height(12.dp))
+  val selected=children.firstOrNull{it.id==selectedChildId}
+  if(selected!=null){
+   Panel(glass){
+    Row(verticalAlignment=Alignment.CenterVertically){
+     Text("Đang mở",color=Muted,fontSize=12.sp,modifier=Modifier.weight(1f))
+     Text("Xóa ghi chú con",color=Color(0xFFFF7777),fontSize=12.sp,modifier=Modifier.clickable{db.deleteChild(selected.id);reloadChildren();val next=children.firstOrNull();selectedChildId=next?.id;childTitle=next?.title.orEmpty();childBody=next?.body.orEmpty()})
+    }
+    OutlinedTextField(childTitle,{childTitle=it},Modifier.fillMaxWidth(),label={Text("Tên ghi chú con")},singleLine=true)
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(childBody,{childBody=it},Modifier.fillMaxWidth().heightIn(min=250.dp),label={Text("Nội dung")},placeholder={Text("Viết ghi chú tại đây...")},minLines=8)
+    Spacer(Modifier.height(8.dp))
+    Primary("Lưu ghi chú",{saveCurrentChild();keyboard?.hide();focus.clearFocus()},Modifier.fillMaxWidth())
+   }
+  }else Panel(glass){Text("Chưa có ghi chú con. Nhấn + Thêm để tạo.",color=Muted)}
  }
 }
-
 @Composable private fun ProgressPage(db:AppDb,boards:List<Board>,refresh:()->Unit,glass:Boolean){
  var edit by remember{mutableStateOf<String?>(null)};var title by remember{mutableStateOf("")};var body by remember{mutableStateOf("")}
  Heading("Tiến độ","Mỗi bảng tiến độ là một trang riêng")
