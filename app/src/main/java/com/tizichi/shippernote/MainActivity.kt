@@ -19,11 +19,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -98,12 +101,14 @@ class MainActivity:ComponentActivity(){
  var title by remember{mutableStateOf("")};var body by remember{mutableStateOf("")}
  var dragged by remember{mutableStateOf<String?>(null)};var dragY by remember{mutableFloatStateOf(0f)}
  val keyboard=LocalSoftwareKeyboardController.current;val focus=LocalFocusManager.current
+ val titleFocus=remember{FocusRequester()}
+ LaunchedEffect(creating){if(creating){titleFocus.requestFocus();keyboard?.show()}}
  Heading("Ghi chú","Các trang ghi chú độc lập")
  if(editId!=null||creating){
   Panel(glass){
    Text(if(creating)"Tạo trang mới" else "Chỉnh sửa ghi chú",color=Blue,fontWeight=FontWeight.Bold)
    Spacer(Modifier.height(8.dp))
-   OutlinedTextField(title,{title=it},Modifier.fillMaxWidth(),label={Text("Tên trang")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)}))
+   OutlinedTextField(title,{title=it},Modifier.fillMaxWidth().focusRequester(titleFocus),label={Text("Tên trang")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)}))
    Spacer(Modifier.height(8.dp))
    OutlinedTextField(body,{body=it},Modifier.fillMaxWidth().heightIn(min=190.dp),label={Text("Nội dung")},placeholder={Text("Viết ghi chú tại đây...")},minLines=6)
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
