@@ -154,6 +154,7 @@ class MainActivity:ComponentActivity(){
  var search by remember{mutableStateOf("")};var form by remember{mutableStateOf(false)};var selected by remember{mutableStateOf<String?>(null)}
  var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var address by remember{mutableStateOf("")};var note by remember{mutableStateOf("")};var extra by remember{mutableStateOf("")}
  val focus=LocalFocusManager.current
+ val saveCustomer={if(name.isNotBlank()){db.saveCustomer(Customer(UUID.randomUUID().toString(),name.trim(),phone.trim(),address.trim(),note.trim(),extra.trim()));refresh();form=false;focus.clearFocus()}}
  Heading("Thông tin khách","Thông tin hỗ trợ cho ghi chú giao hàng")
  OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Tìm tên khách hàng...")},trailingIcon={if(search.isNotEmpty())Text("×",Modifier.clickable{search=""}.padding(8.dp),color=White)})
  Spacer(Modifier.height(10.dp))
@@ -164,8 +165,8 @@ class MainActivity:ComponentActivity(){
   OutlinedTextField(phone,{phone=it},Modifier.fillMaxWidth(),label={Text("Số điện thoại")},singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)}))
   OutlinedTextField(address,{address=it},Modifier.fillMaxWidth(),label={Text("Địa chỉ")},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)}))
   OutlinedTextField(note,{note=it},Modifier.fillMaxWidth(),label={Text("Ghi chú")},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Next),keyboardActions=KeyboardActions(onNext={focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Down)}))
-  OutlinedTextField(extra,{extra=it},Modifier.fillMaxWidth(),label={Text("Thông tin thêm")},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={focus.clearFocus()}))
-  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Primary("Lưu khách",{if(name.isNotBlank()){db.saveCustomer(Customer(UUID.randomUUID().toString(),name.trim(),phone.trim(),address.trim(),note.trim(),extra.trim()));refresh();form=false;focus.clearFocus()}},Modifier.weight(1f));OutlinedButton({form=false},Modifier.weight(1f)){Text("Hủy")}}
+  OutlinedTextField(extra,{extra=it},Modifier.fillMaxWidth(),label={Text("Thông tin thêm")},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={saveCustomer()}))
+  Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Primary("Lưu khách",{saveCustomer()},Modifier.weight(1f));OutlinedButton({form=false},Modifier.weight(1f)){Text("Hủy")}}
  }}
  Spacer(Modifier.height(10.dp))
  val filtered=customers.filter{it.name.contains(search,true)||it.phone.contains(search,true)||it.address.contains(search,true)}
