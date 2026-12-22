@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -70,7 +71,13 @@ private class AppDb(context:Context):SQLiteOpenHelper(context,"shipper_note.db",
 }
 
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);val db=AppDb(this);setContent{App(db)}}
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState)
+  // Ask Android to use the panel's 90 Hz mode when the device/display allows it.
+  window.attributes = window.attributes.apply { preferredRefreshRate = 90f }
+  val db=AppDb(this)
+  setContent{App(db)}
+ }
 }
 
 @Composable private fun App(db:AppDb){
@@ -100,6 +107,7 @@ class MainActivity:ComponentActivity(){
  var editId by remember{mutableStateOf<String?>(null)};var creating by remember{mutableStateOf(false)}
  var title by remember{mutableStateOf("")};var body by remember{mutableStateOf("")}
  var dragged by remember{mutableStateOf<String?>(null)};var dragY by remember{mutableFloatStateOf(0f)}
+ var displayNotes by remember(notes){mutableStateOf(notes)}
  val keyboard=LocalSoftwareKeyboardController.current;val focus=LocalFocusManager.current
  val titleFocus=remember{FocusRequester()}
  LaunchedEffect(creating){if(creating){titleFocus.requestFocus();keyboard?.show()}}
@@ -120,12 +128,12 @@ class MainActivity:ComponentActivity(){
  }else{Primary("+ Tạo ghi chú mới",{creating=true;editId=null;title="";body=""},Modifier.fillMaxWidth());Spacer(Modifier.height(12.dp))}
  if(notes.isEmpty()&&!creating)Panel(glass){Text("Chưa có ghi chú nào",color=White);Text("Tạo trang đầu tiên để bắt đầu.",color=Muted,fontSize=13.sp)}
  else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=18.dp)){
-  items(notes,key={it.id}){n->
+  items(displayNotes,key={it.id}){n->
    var menu by remember(n.id){mutableStateOf(false)}
    Row(Modifier.fillMaxWidth().pointerInput(n.id,notes){detectDragGesturesAfterLongPress(onDragStart={dragged=n.id;dragY=0f},onDrag={change,delta->
     change.consume();dragY+=delta.y;val from=notes.indexOfFirst{it.id==n.id};val steps=(dragY/82f).roundToInt();val to=(from+steps).coerceIn(0,notes.lastIndex)
-    if(to!=from){val reordered=notes.toMutableList();val moved=reordered.removeAt(from);reordered.add(to,moved);db.reorder(reordered);refresh();dragY-=steps*82f}
-   },onDragEnd={dragged=null;dragY=0f},onDragCancel={dragged=null;dragY=0f})}.clip(RoundedCornerShape(14.dp)).background(if(dragged==n.id)Color(0xFF1C2A3C)else if(glass)SurfaceDark else Color(0xFF090909)).border(1.dp,Line,RoundedCornerShape(14.dp)).padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+    if(to!=from){val reordered=displayNotes.toMutableList();val moved=reordered.removeAt(from);reordered.add(to,moved);displayNotes=reordered;dragY-=steps*82f}
+   },onDragEnd={db.reorder(displayNotes);refresh();dragged=null;dragY=0f},onDragCancel={displayNotes=notes;dragged=null;dragY=0f})}.clip(RoundedCornerShape(14.dp)).background(if(dragged==n.id)Color(0xFF1C2A3C)else if(glass)SurfaceDark else Color(0xFF090909)).border(1.dp,Line,RoundedCornerShape(14.dp)).padding(13.dp),verticalAlignment=Alignment.CenterVertically){
     Text("⠿",color=Muted,fontSize=20.sp,modifier=Modifier.padding(end=10.dp))
     Column(Modifier.weight(1f).clickable{editId=n.id;creating=false;title=n.title;body=n.body}){Text(n.title,color=White,fontWeight=FontWeight.SemiBold);Text(n.body.ifBlank{"Chưa có nội dung"},color=Muted,fontSize=12.sp,maxLines=1)}
     Box{Text("⋮",color=White,fontSize=22.sp,modifier=Modifier.clickable{menu=true}.padding(horizontal=8.dp));DropdownMenu(menu,{menu=false}){DropdownMenuItem(text={Text("Sửa")},onClick={menu=false;editId=n.id;creating=false;title=n.title;body=n.body});DropdownMenuItem(text={Text("Xóa")},onClick={menu=false;db.deleteNote(n.id);refresh()})}}
